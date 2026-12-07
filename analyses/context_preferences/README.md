@@ -5,7 +5,7 @@ The completed expanded dataset is described in the
 
 This analysis addresses the five questions using trial-level spikes from the
 Dynamic Routing datacube. It does not require a cell to pass a GLM significance
-or fit-quality threshold. All `default_qc` neurons with anatomical assignments
+or fit-quality threshold. All `is_qc_pass` neurons with anatomical assignments
 are counted when choosing areas, before their preferences are examined.
 The default area threshold is **1,000 neurons across the selected sessions and
 cohorts combined**. Comparisons use that common set of areas; the naive cohort

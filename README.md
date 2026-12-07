@@ -525,7 +525,7 @@ while supplying an integer reproducibly randomizes whole trials among folds.
 Instruction trials are excluded by default; add `--use-instruction-trials` to
 include them.
 
-Unit selection defaults to the boolean `default_qc` column. Use `qc_column=`
+Unit selection defaults to the boolean `is_qc_pass` column. Use `qc_column=`
 in Python or `--qc-column` on the command line to select another boolean column.
 To combine criteria across columns, pass `qc_filter` to `qc_unit_ids`,
 `fit_session`, or `compare_models`:
@@ -557,7 +557,7 @@ gain-glm-fit \
   --qc-filter 'amplitude_cutoff <= 0.1 AND isi_violations_ratio <= 0.5 AND presence_ratio >= 0.7 AND activity_drift <= 0.2'
 ```
 
-A custom filter **replaces** the boolean QC column check; include `default_qc`
+A custom filter **replaces** the boolean QC column check; include `is_qc_pass`
 in the expression if both are required. Expressions can also use OR conditions
 and parentheses. Units labeled `noise` are still excluded, and null filter
 results do not pass. Filtering happens before the unit limit. Explicit

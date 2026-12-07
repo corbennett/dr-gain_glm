@@ -26,7 +26,7 @@ lazynwb.config.anon = True
 
 DEFAULT_DT = 0.025
 STIMULUS_FIT_WINDOW = (-1.0, 1.0)
-QC_COLUMN = "default_qc"
+QC_COLUMN = "is_qc_pass"
 INSTRUCTION_TRIAL_COLUMN = "is_instruction"
 STIMULUS_EVENTS = (
     "is_aud_target",

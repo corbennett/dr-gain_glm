@@ -21,7 +21,7 @@ UNIT_COLUMNS = (
     "subject_id",
     "structure",
     "location",
-    "default_qc",
+    "is_qc_pass",
     "firing_rate",
     "ccf_ap",
     "ccf_dv",
@@ -202,7 +202,7 @@ def build_manifest(
         units = units.with_columns(
             *[pl.coalesce(f"{c}_new", c).alias(c) for c in columns]
         ).drop(*[f"{c}_new" for c in columns])
-    units = units.filter(pl.col("default_qc").fill_null(False)).join(
+    units = units.filter(pl.col("is_qc_pass").fill_null(False)).join(
         manifest.select("session_id", "cohort"),
         on="session_id",
         how="inner",

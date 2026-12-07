@@ -25,7 +25,7 @@ class UnitQCTests(unittest.TestCase):
     def setUp(self):
         passing = {
             "unit_id": "boundary",
-            "default_qc": False,
+            "is_qc_pass": False,
             "custom_qc": True,
             "decoder_label": "good",
             "amplitude_cutoff": 0.1,
@@ -33,7 +33,7 @@ class UnitQCTests(unittest.TestCase):
             "presence_ratio": 0.7,
             "activity_drift": 0.2,
         }
-        rows = [passing, dict(passing, unit_id="default", default_qc=True)]
+        rows = [passing, dict(passing, unit_id="default", is_qc_pass=True)]
         for column, value in (
             ("amplitude_cutoff", 0.11),
             ("isi_violations_ratio", 0.51),
@@ -73,7 +73,7 @@ class UnitQCTests(unittest.TestCase):
             & (pl.col("activity_drift") <= 0.2)
         )
         # Custom criteria must also work on a table without the default column.
-        self.units = self.units.drop("default_qc")
+        self.units = self.units.drop("is_qc_pass")
         for predicate in (expression, self.sql):
             with self.subTest(predicate=str(predicate)):
                 self.assertEqual(
@@ -82,10 +82,10 @@ class UnitQCTests(unittest.TestCase):
 
     def test_filter_can_include_boolean_column_and_or_conditions(self):
         self.assertEqual(
-            self.select(qc_filter=f"default_qc AND ({self.sql})"), ["default"]
+            self.select(qc_filter=f"is_qc_pass AND ({self.sql})"), ["default"]
         )
         self.assertEqual(
-            self.select(qc_filter="default_qc OR unit_id = 'boundary'"),
+            self.select(qc_filter="is_qc_pass OR unit_id = 'boundary'"),
             ["boundary", "default"],
         )
 

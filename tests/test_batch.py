@@ -66,7 +66,7 @@ class BatchTests(unittest.TestCase):
             )
             payload = json.loads(path.read_text())
         qc.assert_called_once_with(
-            "session.nwb", qc_column="default_qc", qc_filter=predicate
+            "session.nwb", qc_column="is_qc_pass", qc_filter=predicate
         )
         target.assert_called_once_with(load.return_value, "a")
         self.assertEqual(list(payload["units"]), ["a"])
@@ -100,7 +100,7 @@ class BatchTests(unittest.TestCase):
                 self.assertEqual(target.call_count, 1)
                 if unit_ids is None:
                     qc.assert_called_once_with(
-                        "session.nwb", qc_column="default_qc", qc_filter=predicate
+                        "session.nwb", qc_column="is_qc_pass", qc_filter=predicate
                     )
                 else:
                     qc.assert_not_called()
