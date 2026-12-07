@@ -176,42 +176,42 @@ DEFAULT_DROPOUTS = (
         name="early_stim_context_gain",
         permutation_test=True,
     ),
-    *(
-        Dropout.gain_terms(
-            "context",
-            stim_event,
-            name=f"early_{stim_event}_context_gain",
-            permutation_test=True,
-        )
-        for stim_event in STIMULUS_EVENTS
-    ),
+    # *(
+    #     Dropout.gain_terms(
+    #         "context",
+    #         stim_event,
+    #         name=f"early_{stim_event}_context_gain",
+    #         permutation_test=True,
+    #     )
+    #     for stim_event in STIMULUS_EVENTS
+    # ),
     Dropout.gain_terms(
         "context",
         *LATE_STIMULUS_PREDICTOR_NAMES,
         name="late_stim_context_gain",
         permutation_test=True,
     ),
-    *(
-        Dropout.gain_terms(
-            "context",
-            stim_event,
-            name=f"late_{stim_event}_context_gain",
-            permutation_test=True,
-        )
-        for stim_event in LATE_STIMULUS_PREDICTOR_NAMES
-    ),
-    Dropout.gain_terms(
-        "context",
-        "rewards",
-        name="reward_context_gain",
-        permutation_test=True,
-    ),
-    Dropout.gain_terms(
-        "context",
-        "licks",
-        name="lick_context_gain",
-        permutation_test=True,
-    ),
+    # *(
+    #     Dropout.gain_terms(
+    #         "context",
+    #         stim_event,
+    #         name=f"late_{stim_event}_context_gain",
+    #         permutation_test=True,
+    #     )
+    #     for stim_event in LATE_STIMULUS_PREDICTOR_NAMES
+    # ),
+    # Dropout.gain_terms(
+    #     "context",
+    #     "rewards",
+    #     name="reward_context_gain",
+    #     permutation_test=True,
+    # ),
+    # Dropout.gain_terms(
+    #     "context",
+    #     "licks",
+    #     name="lick_context_gain",
+    #     permutation_test=True,
+    # ),
     Dropout.predictors("context_baseline", permutation_test=True),
 )
 
