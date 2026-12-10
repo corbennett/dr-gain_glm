@@ -29,6 +29,7 @@ from .dynamic_routing import (
 )
 from .evaluation import CVConfig, NullConfig
 from .model import Dropout, FitConfig, ModelSpec
+from .responsiveness import DEFAULT_GATES, GateConfig, session_response_gates
 
 
 def _json_default(value: Any):
@@ -72,8 +73,14 @@ def fit_session(
     n_null: int = 1000,
     min_block_duration: float = 300.0,
     null_seed: int | None = None,
+    response_gates: GateConfig | None = DEFAULT_GATES,
 ) -> Path:
     """Fit selected units, using ``qc_filter`` in place of ``qc_column`` if given.
+
+    ``response_gates`` (default :class:`GateConfig`) adds each unit's
+    context-blind stimulus-responsiveness gates under
+    ``units[<id>]["response_gates"]`` (see :mod:`gain_glm.responsiveness`);
+    pass ``None`` to skip them.
 
     ``null="random-blocks"`` tests permutation dropouts against ``n_null``
     pseudo-contexts with random block boundaries (every block at least
@@ -112,6 +119,11 @@ def fit_session(
             "seed": seed,
         }
     targets = {unit: load_unit_target(session, unit) for unit in units}
+    gates = (
+        session_response_gates(session, targets, response_gates)
+        if response_gates is not None
+        else {}
+    )
     fit_config = FitConfig() if fit is None else fit
     cv_config = CVConfig() if cv is None else cv
     dropout_requests = model.dropouts if dropouts is None else tuple(dropouts)
@@ -135,8 +147,14 @@ def fit_session(
         "fit_events": model.fit_events,
         "use_instruction_trials": use_instruction_trials,
         "null": null_info,
+        "response_gates": None if response_gates is None else response_gates.to_dict(),
         "runtime_seconds": time.perf_counter() - started,
-        "units": dict(results),
+        "units": {
+            unit: (
+                result | {"response_gates": gates[unit]} if unit in gates else result
+            )
+            for unit, result in results
+        },
     }
     with output_path.open("w") as stream:
         json.dump(payload, stream, default=_json_default, indent=2)
@@ -253,6 +271,34 @@ def add_null_arguments(parser: argparse.ArgumentParser) -> None:
     )
 
 
+def add_gate_arguments(parser: argparse.ArgumentParser) -> None:
+    """Expose the stimulus-responsiveness gate options (see gain_glm.responsiveness)."""
+    defaults = GateConfig()
+    parser.add_argument(
+        "--no-response-gates",
+        action="store_true",
+        help="Do not compute the early/late stimulus-responsiveness gates",
+    )
+    parser.add_argument(
+        "--gate-min-spikes",
+        type=int,
+        default=defaults.min_spikes,
+        help=f"Gate spike budget per window (default: {defaults.min_spikes})",
+    )
+    parser.add_argument(
+        "--gate-alpha",
+        type=parse_positive_float,
+        default=defaults.alpha,
+        help=f"Gate Bonferroni-corrected response threshold (default: {defaults.alpha})",
+    )
+
+
+def gate_config_from_args(args: argparse.Namespace) -> GateConfig | None:
+    if args.no_response_gates:
+        return None
+    return GateConfig(min_spikes=args.gate_min_spikes, alpha=args.gate_alpha)
+
+
 def parse_dropout(value: str) -> Dropout:
     """Parse ``gain:name``, ``group:name``, or ``predictors:a,b``."""
     try:
@@ -347,6 +393,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--limit", type=int)
     add_qc_arguments(parser)
     add_null_arguments(parser)
+    add_gate_arguments(parser)
     parser.add_argument("--overwrite", action="store_true")
     args = parser.parse_args(argv)
     model = MODELS[args.model]
@@ -374,6 +421,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         n_null=args.n_null,
         min_block_duration=args.min_block_duration,
         null_seed=args.null_seed,
+        response_gates=gate_config_from_args(args),
     )
 
 

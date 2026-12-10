@@ -55,6 +55,10 @@ class BatchTests(unittest.TestCase):
             mock.patch("gain_glm.batch.prepare"),
             mock.patch("gain_glm.batch.load_unit_target") as target,
             mock.patch("gain_glm.batch._evaluate_unit", return_value=("a", {})),
+            mock.patch(
+                "gain_glm.batch.session_response_gates",
+                return_value={"a": {"early": {"gate": True}}},
+            ) as gates,
         ):
             path = fit_session(
                 "session.nwb",
@@ -70,6 +74,47 @@ class BatchTests(unittest.TestCase):
         )
         target.assert_called_once_with(load.return_value, "a")
         self.assertEqual(list(payload["units"]), ["a"])
+        # gates are computed for the fitted units and stored with each unit
+        self.assertEqual(list(gates.call_args.args[1]), ["a"])
+        self.assertEqual(
+            payload["units"]["a"]["response_gates"], {"early": {"gate": True}}
+        )
+        self.assertEqual(payload["response_gates"]["min_spikes"], 50)
+
+    def test_fit_session_can_skip_response_gates(self):
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            mock.patch("gain_glm.batch.qc_unit_ids", return_value=["a"]),
+            mock.patch("gain_glm.batch.load_session"),
+            mock.patch("gain_glm.batch.prepare"),
+            mock.patch("gain_glm.batch.load_unit_target"),
+            mock.patch("gain_glm.batch._evaluate_unit", return_value=("a", {})),
+            mock.patch("gain_glm.batch.session_response_gates") as gates,
+        ):
+            path = fit_session(
+                "session.nwb", "session", directory, n_jobs=1, response_gates=None
+            )
+            payload = json.loads(path.read_text())
+        gates.assert_not_called()
+        self.assertIsNone(payload["response_gates"])
+        self.assertNotIn("response_gates", payload["units"]["a"])
+
+    def test_cli_forwards_gate_options(self):
+        from gain_glm.responsiveness import GateConfig
+
+        base = ["--nwb-path", "s.nwb", "--session-id", "s", "--output-dir", "out"]
+        with mock.patch("gain_glm.batch.fit_session") as fit:
+            main(base)
+        self.assertEqual(fit.call_args.kwargs["response_gates"], GateConfig())
+        with mock.patch("gain_glm.batch.fit_session") as fit:
+            main(base + ["--gate-min-spikes", "100", "--gate-alpha", "0.01"])
+        self.assertEqual(
+            fit.call_args.kwargs["response_gates"],
+            GateConfig(min_spikes=100, alpha=0.01),
+        )
+        with mock.patch("gain_glm.batch.fit_session") as fit:
+            main(base + ["--no-response-gates"])
+        self.assertIsNone(fit.call_args.kwargs["response_gates"])
 
     def test_comparison_qc_and_explicit_unit_override(self):
         model = ModelSpec((Signal("x", window=(0, 0), n_basis=1),), name="test", dt=0.1)
@@ -201,6 +246,7 @@ class BatchTests(unittest.TestCase):
             mock.patch(
                 "gain_glm.batch._evaluate_unit", side_effect=lambda unit, *a: (unit, {})
             ) as evaluate_unit,
+            mock.patch("gain_glm.batch.session_response_gates", return_value={}),
         ):
             path = fit_session(
                 "session.nwb",

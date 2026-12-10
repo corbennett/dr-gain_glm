@@ -3,11 +3,6 @@
 For area-by-area analyses of modality preference, baseline context preference,
 target preference, expert/naive comparisons, and spatial segregation, see the
 [context preference analysis guide](analyses/context_preferences/README.md).
-For the independent responsive-cell analysis comparing modality and target
-preference, see the [responsive preference analysis guide](analyses/responsive_preferences/README.md).
-For whether modality-preferring cells encode baseline context more often than
-target/nontarget-preferring cells, see the
-[preference–context association guide](analyses/preference_context/README.md).
 
 `gain-glm` fits bilinear encoding models whose temporal kernels can be scaled
 by trial-level variables such as context, value, attention, or arousal.
@@ -568,6 +563,32 @@ or overwrite when changing QC criteria.
 The session result JSON includes `runtime_seconds`, recording the total elapsed
 wall-clock time for the session fit.
 
+### Stimulus-responsiveness gates
+
+A context gain on a stimulus kernel is only interpretable when the unit has a
+stimulus response for the gain to scale. `gain-glm-fit` therefore also writes
+two context-blind gates for every unit, under
+`units[<unit_id>]["response_gates"]` (`early` and `late`). The settings are
+recorded once in the top-level `response_gates` field.
+
+| | early gate (`gate_E`) | late gate (`gate_L`) |
+|---|---|---|
+| response window | 0–0.1 s | 0.1–0.5 s (the late kernel) |
+| spike budget | ≥ 50 spikes in the window, summed over trials | same |
+| response test | per stimulus (V+, V−, A+, A−; ≥ 10 trials), two-sided one-sample t-test of the evoked rate (window rate − rate in −0.5–0 s) against 0, with **both contexts pooled**; unit p = min(1, 4 × min over stimuli); responsive if p < 0.05 | same |
+| `gate` | spike budget **and** responsive | same |
+
+Trials are the model's included stimulus trials (instruction trials are
+excluded by default), and spikes are counted on the model's stimulus-aligned
+grid. Increases and decreases both count. The gates do not use context, so
+selecting units with them does not bias the context-gain tests. Report the
+early-gain dropout only for units with `gate_E`: on context-naive sessions this
+gate cuts the early-gain false-discovery rate from about 26% to 8% at p ≤ 0.01.
+
+In Python, use `gain_glm.responsiveness.session_response_gates(session,
+targets, GateConfig(...))`. On the command line, `--gate-min-spikes` and
+`--gate-alpha` change the thresholds, and `--no-response-gates` skips the gates.
+
 Model comparison and SLURM launchers are in `scripts/` and take model names as
 arguments instead of requiring source edits. The SLURM launcher forwards the
 same time-grid and outer-CV options to every session job:
@@ -606,6 +627,7 @@ src/gain_glm/
     _solver.py           private ALS implementation
     evaluation.py        CV and reduced-model comparisons
     dynamic_routing.py   NWB adapter and default model declarations
+    responsiveness.py    context-blind stimulus-responsiveness gates
     batch.py             multi-unit fitting, comparison, and CLI
     plotting.py          optional plotting helpers
 
