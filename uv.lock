@@ -850,10 +850,11 @@ wheels = [
 
 [[package]]
 name = "dr-datacube"
-version = "0.1.0"
-source = { git = "https://github.com/AllenNeuralDynamics/dr-datacube.git#048c1b6a4b6cfb6f44d6b62e124d0293259c1d00" }
+version = "0.1.6"
+source = { git = "https://github.com/AllenNeuralDynamics/dr-datacube.git?rev=723c2fb53a3d1d59f4d4eefec9cc8f4f5f0d1911#723c2fb53a3d1d59f4d4eefec9cc8f4f5f0d1911" }
 dependencies = [
     { name = "lazynwb" },
+    { name = "npc-session" },
     { name = "polars" },
     { name = "pydantic-settings" },
     { name = "universal-pathlib" },
@@ -1076,13 +1077,13 @@ plot = [
 
 [package.metadata]
 requires-dist = [
-    { name = "dr-datacube", extras = ["co"], marker = "extra == 'dynamic-routing'", git = "https://github.com/AllenNeuralDynamics/dr-datacube.git" },
+    { name = "dr-datacube", extras = ["co"], marker = "extra == 'dynamic-routing'", git = "https://github.com/AllenNeuralDynamics/dr-datacube.git?rev=723c2fb53a3d1d59f4d4eefec9cc8f4f5f0d1911" },
     { name = "hdmf-zarr", marker = "extra == 'dev'", specifier = ">=0.12.0" },
     { name = "hdmf-zarr", marker = "extra == 'dynamic-routing'", specifier = ">=0.12.0" },
     { name = "joblib", marker = "extra == 'dev'", specifier = ">=1.3" },
     { name = "joblib", marker = "extra == 'dynamic-routing'", specifier = ">=1.3" },
-    { name = "lazynwb", marker = "extra == 'dev'", specifier = "==1.0.0.dev3" },
-    { name = "lazynwb", marker = "extra == 'dynamic-routing'", specifier = "==1.0.0.dev3" },
+    { name = "lazynwb", marker = "extra == 'dev'", specifier = ">=1.0.0" },
+    { name = "lazynwb", marker = "extra == 'dynamic-routing'", specifier = ">=1.0.0" },
     { name = "matplotlib", marker = "extra == 'analysis'", specifier = ">=3.9.4" },
     { name = "matplotlib", marker = "extra == 'plot'", specifier = ">=3.9.4" },
     { name = "numpy", specifier = ">=2.0.2" },
@@ -1364,16 +1365,18 @@ wheels = [
 
 [[package]]
 name = "lazynwb"
-version = "1.0.0.dev3"
+version = "1.0.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiosqlite" },
+    { name = "boto3" },
     { name = "dotenv" },
     { name = "h5py" },
     { name = "numcodecs" },
     { name = "obstore" },
     { name = "pandas" },
     { name = "polars", extra = ["pandas"] },
+    { name = "pyarrow" },
     { name = "pydantic" },
     { name = "pydantic-settings" },
     { name = "remfile" },
@@ -1383,9 +1386,9 @@ dependencies = [
     { name = "universal-pathlib" },
     { name = "zarr" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/f3/11/7436da84c3b9135fdc801a96dddee51623b130dbb89431eee67cb75a2a03/lazynwb-1.0.0.dev3.tar.gz", hash = "sha256:19e4dfa255e6fa88fe4c2d38397de29512e2d1362178b2fc7cbe9b38bfb626c3", size = 188199, upload-time = "2026-05-13T22:15:22.528Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/58/8b/d77c67dcaf1abd270dc032de04349f39ae0b85aa331abe6b005a293ad1d1/lazynwb-1.0.0.tar.gz", hash = "sha256:c685bb31d97d4b47095f2d921e9de242310bffc32d3be6ec2fc3be0c35581aab", size = 222934, upload-time = "2026-10-15T22:27:58.362Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/e8/9d/0209ed5dcfc5c9d90e1cd7832f8b5f73c048ecf48222c55f15ff1b20e114/lazynwb-1.0.0.dev3-py3-none-any.whl", hash = "sha256:764a8b93920e66a56d6fe9b22c5670732571ccb56e7e34a215ad47a3bb3bf68f", size = 145617, upload-time = "2026-05-13T22:15:21.191Z" },
+    { url = "https://files.pythonhosted.org/packages/f3/bb/e26ee86b0a4953e4428373bd33595ae551b06dc57f8b81a0ae7d9ce58204/lazynwb-1.0.0-py3-none-any.whl", hash = "sha256:8cbee7e36efccf997f4876cc00d9cfb74315fd6c32ca54af8019e66cff797418", size = 167407, upload-time = "2026-10-15T22:27:57.016Z" },
 ]
 
 [[package]]
