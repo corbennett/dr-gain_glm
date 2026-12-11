@@ -89,6 +89,37 @@ class UnitQCTests(unittest.TestCase):
             ["boundary", "default"],
         )
 
+    def test_reads_are_anonymous_and_restore_global_setting(self):
+        import lazynwb
+
+        seen = []
+
+        def scan(path, table):
+            seen.append(lazynwb.config.anon)
+            return self.units.lazy()
+
+        previous = lazynwb.config.anon
+        try:
+            # dr-datacube sets this to None when it is imported
+            lazynwb.config.anon = None
+            with mock.patch(
+                "gain_glm.dynamic_routing.lazynwb.scan_nwb", side_effect=scan
+            ):
+                qc_unit_ids("fake.nwb")
+            self.assertEqual(seen, [True])
+            self.assertIsNone(lazynwb.config.anon)
+            with (
+                mock.patch(
+                    "gain_glm.dynamic_routing.lazynwb.scan_nwb",
+                    side_effect=RuntimeError("read failed"),
+                ),
+                self.assertRaises(RuntimeError),
+            ):
+                qc_unit_ids("fake.nwb")
+            self.assertIsNone(lazynwb.config.anon)
+        finally:
+            lazynwb.config.anon = previous
+
     def test_no_matches_and_missing_columns(self):
         self.assertEqual(self.select(qc_filter="amplitude_cutoff < 0"), [])
         with self.assertRaises(pl.exceptions.ColumnNotFoundError):

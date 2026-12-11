@@ -6,8 +6,10 @@ only sees a :class:`ModelData` object containing named arrays.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+import functools
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from typing import ParamSpec, TypeVar
 
 import lazynwb
 import numpy as np
@@ -22,7 +24,31 @@ from .design import PreparedDesign, _bin_rows, compile_design
 from .evaluation import NullConfig
 from .model import Dropout, Event, Gain, ModelSpec, Signal
 
-lazynwb.config.anon = True
+_P = ParamSpec("_P")
+_R = TypeVar("_R")
+
+
+def _anonymous_nwb_access(function: Callable[_P, _R]) -> Callable[_P, _R]:
+    """Read NWB files anonymously during ``function`` only.
+
+    The Dynamic Routing NWB cache is a public bucket. Setting
+    ``lazynwb.config.anon`` once at import time was overwritten by
+    dr-datacube, which resets it when imported (for its own credentialed
+    reads), and in turn overrode dr-datacube's setting when imported after it.
+    Every lazynwb read in this module is collected inside the decorated
+    function, so the setting is restored afterwards.
+    """
+
+    @functools.wraps(function)
+    def wrapper(*args: _P.args, **kwargs: _P.kwargs) -> _R:
+        previous = lazynwb.config.anon
+        lazynwb.config.anon = True
+        try:
+            return function(*args, **kwargs)
+        finally:
+            lazynwb.config.anon = previous
+
+    return wrapper
 
 DEFAULT_DT = 0.025
 STIMULUS_FIT_WINDOW = (-1.0, 1.0)
@@ -687,6 +713,7 @@ def _event_windows_mask(
     return mask
 
 
+@_anonymous_nwb_access
 def load_session(
     nwb_path: str,
     model: ModelSpec,
@@ -863,6 +890,7 @@ def prepare(
     )
 
 
+@_anonymous_nwb_access
 def qc_unit_ids(
     nwb_path: str,
     *,
@@ -895,6 +923,7 @@ def qc_unit_ids(
     )
 
 
+@_anonymous_nwb_access
 def load_unit_target(session: SessionData, unit_id: str) -> np.ndarray:
     spikes = (
         lazynwb.scan_nwb(session.nwb_path, "/units")
