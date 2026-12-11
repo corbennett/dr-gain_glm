@@ -33,6 +33,7 @@ dev = [
 
 [project.scripts]
 gain-glm-fit = "gain_glm.batch:main"
+gain-glm-consolidate = "gain_glm.consolidate:main"
 
 [build-system]
 requires = ["setuptools>=68"]

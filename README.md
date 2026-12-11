@@ -642,6 +642,38 @@ Each session is logged to `logs/<session>.log`, and its outcome (`fit` or
 `run_status.jsonl`. Rerunning the command resumes: fitted sessions are
 skipped, and failed sessions are retried unless `--skip-failed` is given.
 
+`gain-glm-consolidate` turns a directory of session outputs into analysis
+tables:
+
+```bash
+gain-glm-consolidate --fit-dir results/brainwide --output-dir results/brainwide/tables \
+  --unit-metadata
+```
+
+It writes:
+
+- `gain_glm_units.parquet`: one row per unit, with the fit metrics, kernels
+  (`kernel_<predictor>`), gains (`gain_<predictor>_<offset|context>`), each
+  dropout and its permutation test (`<dropout>_dropout_*`,
+  `<dropout>_dropout_permutation_*`) and the responsiveness gates
+  (`early_response_gate`, `early_response_p`, ... and the same for `late`);
+- `gain_glm_units_null_distributions.parquet`: each unit's null distribution
+  of pooled held-out ΔR² for every permutation dropout (index 0 is the
+  observed context);
+- `gain_glm_sessions.csv`: one row per session with its status (`fit`, or
+  `failed` with the error from `run_status.jsonl`, or `missing`), null, gate
+  settings, session summary and provenance;
+- `kernel_axes.json`: the lag of each kernel element.
+
+`session_type` and `is_behavior_pass` come from the launcher's
+`run_params.json`. `--unit-metadata` adds area, CCF coordinates and QC metrics
+(including `activity_drift`) from each session's NWB `/units` table, plus
+`subject_id` and an `area` column that pools SCiw, SCig and SCdg into SCm. Column
+names match earlier consolidated tables.
+`<dropout>_dropout_permutation_p_value_significant` is the nominal,
+uncorrected p < 0.05. To label cells, use the responsiveness gate and a
+calibrated threshold instead.
+
 ## Spike history
 
 History is an explicit predictor rather than a constructor option:
@@ -669,6 +701,10 @@ src/gain_glm/
     dynamic_routing.py   NWB adapter and default model declarations
     responsiveness.py    context-blind stimulus-responsiveness gates
     batch.py             multi-unit fitting, comparison, and CLI
+    sessions.py          Dynamic Routing session selection (dr-datacube)
+    launch.py            shared code for the multi-session launchers
+    consolidate.py       session outputs -> unit, null and session tables
+    provenance.py        code, package and data versions of each fit
     plotting.py          optional plotting helpers
 
 scripts/                 comparison and cluster entry points

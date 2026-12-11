@@ -7,7 +7,7 @@ only sees a :class:`ModelData` object containing named arrays.
 from __future__ import annotations
 
 import functools
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import ParamSpec, TypeVar
 
@@ -921,6 +921,18 @@ def qc_unit_ids(
         .collect()["unit_id"]
         .to_list()
     )
+
+
+@_anonymous_nwb_access
+def unit_metadata(nwb_path: str, columns: Sequence[str]) -> pl.DataFrame:
+    """``unit_id`` and the requested scalar columns of the NWB ``/units`` table.
+
+    Requested columns absent from the table are skipped.
+    """
+    units = lazynwb.scan_nwb(nwb_path, "/units", exclude_array_columns=True)
+    available = units.collect_schema().names()
+    selected = [c for c in columns if c in available and c != "unit_id"]
+    return units.select("unit_id", *selected).collect()
 
 
 @_anonymous_nwb_access

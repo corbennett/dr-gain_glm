@@ -120,6 +120,17 @@ class UnitQCTests(unittest.TestCase):
         finally:
             lazynwb.config.anon = previous
 
+    def test_unit_metadata_selects_available_columns(self):
+        from gain_glm.dynamic_routing import unit_metadata
+
+        with mock.patch(
+            "gain_glm.dynamic_routing.lazynwb.scan_nwb", return_value=self.units.lazy()
+        ) as scan:
+            meta = unit_metadata("fake.nwb", ("activity_drift", "structure", "snr"))
+        scan.assert_called_once_with("fake.nwb", "/units", exclude_array_columns=True)
+        self.assertEqual(meta.columns, ["unit_id", "activity_drift"])
+        self.assertEqual(meta.height, self.units.height)
+
     def test_no_matches_and_missing_columns(self):
         self.assertEqual(self.select(qc_filter="amplitude_cutoff < 0"), [])
         with self.assertRaises(pl.exceptions.ColumnNotFoundError):
