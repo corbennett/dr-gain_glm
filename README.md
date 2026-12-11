@@ -1,5 +1,8 @@
 # gain-glm
 
+To install the environment and fit the Dynamic Routing datacube, see
+[QUICKSTART.md](QUICKSTART.md).
+
 For area-by-area analyses of modality preference, baseline context preference,
 target preference, expert/naive comparisons, and spatial segregation, see the
 [context preference analysis guide](analyses/context_preferences/README.md).
