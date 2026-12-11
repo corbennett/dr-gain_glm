@@ -4,12 +4,27 @@ import shlex
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
+
+import polars as pl
 
 from scripts.submit_slurm import (
+    CACHE_PREFIX,
     fit_command,
+    main,
     pending_sessions,
     resolve_output_dir,
     save_run_params,
+)
+
+SESSIONS = pl.DataFrame(
+    {
+        "session_id": ["s_1", "s_2", "s_3"],
+        "session_type": ["naive"] * 3,
+        "is_behavior_pass": [True, False, True],
+        "nwb_path": [f"s3://cache/nwb/v0.0.305/s_{i}.nwb" for i in (1, 2, 3)],
+        "datacube_version": ["v0.0.305"] * 3,
+    }
 )
 
 
@@ -136,6 +151,101 @@ class SubmitSlurmTests(unittest.TestCase):
         self.assertEqual(params["model"]["dt"], 0.05)
         self.assertEqual(params["arguments"]["folds"], 7)
         self.assertEqual(params["arguments"]["fold_seed"], 0)
+
+    def test_fit_command_round_trips_through_the_shell(self):
+        command = fit_command(
+            "s3://b/nwb/v0.0.305/s.nwb",
+            "s",
+            Path("out dir"),
+            model="default",
+            max_iter=50,
+            python="/py",
+            null="random-blocks",
+            datacube_version="v0.0.305",
+            n_jobs=8,
+        )
+        self.assertTrue(command.startswith(CACHE_PREFIX))
+        arguments = shlex.split(command[len(CACHE_PREFIX) :])
+        self.assertEqual(arguments[:3], ["/py", "-m", "gain_glm.batch"])
+        self.assertEqual(arguments[arguments.index("--output-dir") + 1], "out dir")
+        self.assertEqual(
+            arguments[arguments.index("--datacube-version") + 1], "v0.0.305"
+        )
+        self.assertEqual(arguments[arguments.index("--n-jobs") + 1], "8")
+
+    def test_fit_command_forwards_gate_options(self):
+        def command(**options):
+            return fit_command(
+                "s.nwb", "s", Path("r"), model="default", max_iter=50, **options
+            )
+
+        self.assertNotIn("gate", command())
+        self.assertIn("--no-response-gates", command(response_gates=False))
+        custom = command(gate_min_spikes=100, gate_alpha=0.01)
+        self.assertIn("--gate-min-spikes 100", custom)
+        self.assertIn("--gate-alpha 0.01", custom)
+
+    def run_main(self, argv, directory):
+        with (
+            mock.patch(
+                "gain_glm.launch.select_sessions", return_value=SESSIONS
+            ) as select,
+            mock.patch("scripts.submit_slurm.LOG_DIR", Path(directory) / "logs"),
+            mock.patch("scripts.submit_slurm.Slurm.sbatch", return_value=7) as sbatch,
+            mock.patch("builtins.print") as printed,
+        ):
+            main(["--output-dir", directory, *argv])
+        return select, sbatch, printed
+
+    def test_dry_run_selects_sessions_and_skips_existing_outputs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            (Path(directory) / "s_1.json").touch()
+            select, sbatch, printed = self.run_main(
+                [
+                    "--dry-run",
+                    "--session-type",
+                    "naive",
+                    "--all-sessions",
+                    "--datacube-version",
+                    "v0.0.305",
+                    "--null",
+                    "random-blocks",
+                ],
+                directory,
+            )
+            self.assertFalse((Path(directory) / "run_params.json").exists())
+        select.assert_called_once_with(
+            ["naive"], behavior_pass_only=False, datacube_version="v0.0.305"
+        )
+        sbatch.assert_not_called()
+        commands = [
+            c.args[0]
+            for c in printed.call_args_list
+            if "gain_glm.batch" in str(c.args[0])
+        ]
+        self.assertEqual(len(commands), 2)
+        self.assertIn("--session-id s_2", commands[0])
+        self.assertIn("--datacube-version v0.0.305", commands[0])
+        self.assertIn("--null random-blocks", commands[0])
+
+    def test_submission_records_sessions_and_environment(self):
+        with tempfile.TemporaryDirectory() as directory:
+            _, sbatch, _ = self.run_main(["--session-id", "s_3"], directory)
+            params = json.loads((Path(directory) / "run_params.json").read_text())
+            stamped = list(Path(directory).glob("run_params_*.json"))
+        self.assertEqual(sbatch.call_count, 1)
+        self.assertEqual(params["launcher"], "submit_slurm")
+        self.assertEqual(params["session_ids"], ["s_3"])
+        self.assertEqual(
+            params["sessions"][0]["nwb_path"], "s3://cache/nwb/v0.0.305/s_3.nwb"
+        )
+        self.assertEqual(params["response_gates"]["min_spikes"], 50)
+        self.assertIn("lazynwb", params["environment"]["packages"])
+        self.assertEqual(len(stamped), 1)
+
+    def test_unknown_session_id_is_an_error(self):
+        with tempfile.TemporaryDirectory() as directory, self.assertRaises(SystemExit):
+            self.run_main(["--dry-run", "--session-id", "nope"], directory)
 
 
 if __name__ == "__main__":

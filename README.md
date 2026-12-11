@@ -600,17 +600,32 @@ targets, GateConfig(...))`. On the command line, `--gate-min-spikes` and
 `--gate-alpha` change the thresholds, and `--no-response-gates` skips the gates.
 
 Model comparison and SLURM launchers are in `scripts/` and take model names as
-arguments instead of requiring source edits. The SLURM launcher forwards the
-same time-grid and outer-CV options to every session job:
+arguments instead of requiring source edits.
+
+Sessions are selected with `gain_glm.sessions.select_sessions`, which joins the
+published dr-datacube session catalog with the NWB files in the public cache of
+one datacube version. It returns each session's set (`brainwide`, `naive` or
+`templeton`), its behavior-pass flag and its NWB path.
+
+The SLURM launcher submits one job per selected session. It forwards the same
+model, time-grid, CV, QC, null and gate options to every job:
 
 ```bash
 python scripts/submit_slurm.py \
-  --model default \
-  --dt 0.025 \
+  --session-type brainwide \
+  --null random-blocks --n-null 1000 --min-block-duration 300 \
+  --output-dir results/brainwide \
   --dry-run
 ```
 
-Remove `--dry-run` after inspecting the generated commands to submit the jobs.
+`--session-type` is repeatable (default `brainwide`). `--all-sessions` includes
+sessions that fail their set's behavior criterion (for example, all naive
+sessions). `--datacube-version` chooses the NWB files (default: dr-datacube's
+default version), and `--session-id` restricts the run to named sessions.
+Sessions with an existing output file are skipped. Remove `--dry-run` to submit
+the jobs. The launcher then writes `run_params.json`, plus a timestamped copy,
+with the arguments, the selected sessions and their NWB paths, the model, the
+gate settings and the code and package versions.
 
 ## Spike history
 
