@@ -17,6 +17,7 @@ from gain_glm.batch import (
     parse_positive_float,
     parse_qc_filter,
 )
+from gain_glm.dynamic_routing import DEFAULT_MODEL
 
 
 class BatchTests(unittest.TestCase):
@@ -53,6 +54,7 @@ class BatchTests(unittest.TestCase):
             mock.patch("gain_glm.batch.qc_unit_ids", return_value=["a", "b"]) as qc,
             mock.patch("gain_glm.batch.load_session") as load,
             mock.patch("gain_glm.batch.prepare"),
+            mock.patch("gain_glm.batch.session_summary", return_value={}),
             mock.patch("gain_glm.batch.load_unit_target") as target,
             mock.patch("gain_glm.batch._evaluate_unit", return_value=("a", {})),
             mock.patch(
@@ -81,12 +83,79 @@ class BatchTests(unittest.TestCase):
         )
         self.assertEqual(payload["response_gates"]["min_spikes"], 50)
 
+    def test_fit_session_records_provenance_and_settings(self):
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            mock.patch("gain_glm.batch.qc_unit_ids", return_value=["a", "b"]),
+            mock.patch("gain_glm.batch.load_session"),
+            mock.patch("gain_glm.batch.prepare"),
+            mock.patch("gain_glm.batch.session_summary", return_value={"n_trials": 3}),
+            mock.patch("gain_glm.batch.load_unit_target"),
+            mock.patch("gain_glm.batch._evaluate_unit", return_value=("a", {})),
+            mock.patch("gain_glm.batch.session_response_gates", return_value={}),
+        ):
+            nwb = "s3://bucket/nwb/v0.0.305/session.nwb"
+            path = fit_session(
+                nwb, "session", directory, n_jobs=1, limit=1, qc_filter="snr > 1"
+            )
+            payload = json.loads(path.read_text())
+            path2 = fit_session(
+                nwb, "other", directory, n_jobs=1, datacube_version="v9.9.9"
+            )
+            payload2 = json.loads(path2.read_text())
+        prov = payload["provenance"]
+        self.assertEqual(prov["nwb_path"], nwb)
+        self.assertEqual(prov["datacube_version"], "v0.0.305")
+        self.assertEqual(prov["datacube_version_source"], "nwb_path")
+        self.assertIn("lazynwb", prov["packages"])
+        self.assertIn("commit", prov["gain_glm"])
+        self.assertTrue(prov["started_at_utc"].endswith("+00:00"))
+        self.assertEqual(payload2["provenance"]["datacube_version"], "v9.9.9")
+        self.assertEqual(payload2["provenance"]["datacube_version_source"], "argument")
+        settings = payload["settings"]
+        self.assertEqual(settings["qc_filter"], "snr > 1")
+        self.assertIsNone(settings["qc_column"])
+        self.assertEqual((settings["unit_limit"], settings["n_units"]), (1, 1))
+        self.assertEqual(settings["fit"]["max_iter"], 200)
+        self.assertEqual(settings["cv"]["split"], "auto")
+        self.assertEqual(
+            [d["name"] for d in settings["dropouts"]],
+            [d.name for d in DEFAULT_MODEL.dropouts],
+        )
+        self.assertEqual(payload["session_summary"], {"n_trials": 3})
+
+    def test_session_summary_counts(self):
+        import sys
+
+        sys.path.insert(0, str(Path(__file__).parent))
+        from test_dynamic_routing import DynamicRoutingAdapterTests
+
+        from gain_glm.batch import session_summary
+        from gain_glm.dynamic_routing import prepare
+
+        helper = DynamicRoutingAdapterTests("test_named_inputs_are_task_relative")
+        session = helper.make_session()
+        summary = session_summary(session, prepare(session, DEFAULT_MODEL))
+        self.assertEqual(summary["n_trials"], 2)
+        self.assertEqual(summary["n_included_trials"], 2)
+        self.assertEqual(summary["n_context_blocks"], 2)
+        self.assertAlmostEqual(summary["task_duration_s"], 2.0)
+        self.assertEqual(summary["n_time_bins"], 80)
+        self.assertEqual(summary["n_fit_rows"], 80)
+
+    def test_cli_forwards_datacube_version(self):
+        base = ["--nwb-path", "s.nwb", "--session-id", "s", "--output-dir", "out"]
+        with mock.patch("gain_glm.batch.fit_session") as fit:
+            main(base + ["--datacube-version", "v0.0.305"])
+        self.assertEqual(fit.call_args.kwargs["datacube_version"], "v0.0.305")
+
     def test_fit_session_can_skip_response_gates(self):
         with (
             tempfile.TemporaryDirectory() as directory,
             mock.patch("gain_glm.batch.qc_unit_ids", return_value=["a"]),
             mock.patch("gain_glm.batch.load_session"),
             mock.patch("gain_glm.batch.prepare"),
+            mock.patch("gain_glm.batch.session_summary", return_value={}),
             mock.patch("gain_glm.batch.load_unit_target"),
             mock.patch("gain_glm.batch._evaluate_unit", return_value=("a", {})),
             mock.patch("gain_glm.batch.session_response_gates") as gates,
@@ -241,6 +310,7 @@ class BatchTests(unittest.TestCase):
             mock.patch("gain_glm.batch.qc_unit_ids", return_value=["a", "b"]),
             mock.patch("gain_glm.batch.load_session") as load,
             mock.patch("gain_glm.batch.prepare"),
+            mock.patch("gain_glm.batch.session_summary", return_value={}),
             mock.patch("gain_glm.batch.load_unit_target"),
             mock.patch("gain_glm.batch.random_block_null", return_value=null) as make,
             mock.patch(
@@ -305,6 +375,7 @@ class BatchTests(unittest.TestCase):
                 mock.patch("gain_glm.batch.qc_unit_ids", return_value=[]),
                 mock.patch("gain_glm.batch.load_session"),
                 mock.patch("gain_glm.batch.prepare"),
+                mock.patch("gain_glm.batch.session_summary", return_value={}),
                 mock.patch(
                     "gain_glm.batch.time.perf_counter",
                     side_effect=(10.0, 12.5),

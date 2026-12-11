@@ -561,7 +561,17 @@ are skipped unless `--overwrite` is supplied, so use a new output directory
 or overwrite when changing QC criteria.
 
 The session result JSON includes `runtime_seconds`, recording the total elapsed
-wall-clock time for the session fit.
+wall-clock time for the session fit. It also records how the fit was made:
+
+- `provenance`: the gain-glm version and git commit (`dirty` is true if the
+  checkout had uncommitted changes), Python and package versions (including
+  lazynwb and dr-datacube), the NWB path, the datacube version (pass
+  `--datacube-version`, otherwise it is read from the NWB path), the start time,
+  the host and any SLURM job id;
+- `settings`: the unit selection (QC column or filter, unit limit, number of
+  units), and the fit, CV and dropout configurations;
+- `session_summary`: numbers of trials, included trials, context blocks, model
+  rows and fitted rows, and the task duration.
 
 ### Stimulus-responsiveness gates
 

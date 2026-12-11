@@ -7,7 +7,9 @@ import json
 import time
 import zlib
 from collections.abc import Sequence
+from dataclasses import asdict
 from dataclasses import replace as dataclass_replace
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -29,6 +31,7 @@ from .dynamic_routing import (
 )
 from .evaluation import CVConfig, NullConfig
 from .model import Dropout, FitConfig, ModelSpec
+from .provenance import session_provenance
 from .responsiveness import DEFAULT_GATES, GateConfig, session_response_gates
 
 
@@ -54,6 +57,20 @@ def _evaluate_unit(
     return unit_id, result.to_dict()
 
 
+def session_summary(session, prepared: PreparedDesign) -> dict[str, Any]:
+    """Trial, block and row counts of a loaded session (stored with each fit)."""
+    included = np.asarray(session.included_trial_mask, dtype=bool)
+    fit_mask = getattr(prepared, "fit_mask", None)
+    return {
+        "n_trials": int(session.data.n_trials),
+        "n_included_trials": int(included.sum()),
+        "n_context_blocks": int(np.unique(session.data.cv_groups).size),
+        "task_duration_s": float(session.task_end_time - session.task_start_time),
+        "n_time_bins": int(session.n_time),
+        "n_fit_rows": None if fit_mask is None else int(np.sum(fit_mask)),
+    }
+
+
 def fit_session(
     nwb_path: str,
     session_id: str,
@@ -74,6 +91,7 @@ def fit_session(
     min_block_duration: float = 300.0,
     null_seed: int | None = None,
     response_gates: GateConfig | None = DEFAULT_GATES,
+    datacube_version: str | None = None,
 ) -> Path:
     """Fit selected units, using ``qc_filter`` in place of ``qc_column`` if given.
 
@@ -81,6 +99,12 @@ def fit_session(
     context-blind stimulus-responsiveness gates under
     ``units[<id>]["response_gates"]`` (see :mod:`gain_glm.responsiveness`);
     pass ``None`` to skip them.
+
+    The output also records ``provenance`` (code and package versions, NWB
+    path, datacube version, start time; see :mod:`gain_glm.provenance`),
+    ``settings`` (unit selection, fit, CV and dropout configuration) and
+    ``session_summary`` (trial, block and row counts). ``datacube_version``
+    is recorded as given, otherwise inferred from ``nwb_path``.
 
     ``null="random-blocks"`` tests permutation dropouts against ``n_null``
     pseudo-contexts with random block boundaries (every block at least
@@ -96,6 +120,7 @@ def fit_session(
         return output_path
 
     started = time.perf_counter()
+    started_at = datetime.now(UTC)
     units = qc_unit_ids(nwb_path, qc_column=qc_column, qc_filter=qc_filter)
     if limit is not None:
         units = units[:limit]
@@ -148,6 +173,19 @@ def fit_session(
         "use_instruction_trials": use_instruction_trials,
         "null": null_info,
         "response_gates": None if response_gates is None else response_gates.to_dict(),
+        "settings": {
+            "qc_column": qc_column if qc_filter is None else None,
+            "qc_filter": None if qc_filter is None else str(qc_filter),
+            "unit_limit": limit,
+            "n_units": len(units),
+            "fit": asdict(fit_config),
+            "cv": asdict(cv_config),
+            "dropouts": [asdict(dropout) for dropout in dropout_requests],
+        },
+        "session_summary": session_summary(session, prepared),
+        "provenance": session_provenance(
+            nwb_path, datacube_version=datacube_version, started_at=started_at
+        ),
         "runtime_seconds": time.perf_counter() - started,
         "units": {
             unit: (
@@ -394,6 +432,10 @@ def main(argv: Sequence[str] | None = None) -> None:
     add_qc_arguments(parser)
     add_null_arguments(parser)
     add_gate_arguments(parser)
+    parser.add_argument(
+        "--datacube-version",
+        help="Datacube version recorded in the output (default: inferred from --nwb-path)",
+    )
     parser.add_argument("--overwrite", action="store_true")
     args = parser.parse_args(argv)
     model = MODELS[args.model]
@@ -422,6 +464,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         min_block_duration=args.min_block_duration,
         null_seed=args.null_seed,
         response_gates=gate_config_from_args(args),
+        datacube_version=args.datacube_version,
     )
 
 
