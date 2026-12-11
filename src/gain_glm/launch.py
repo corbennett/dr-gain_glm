@@ -267,3 +267,87 @@ def save_run_params(
     path = output_dir / "run_params.json"
     path.write_text(text)
     return path
+
+
+STATUS_FILE = "run_status.jsonl"
+
+
+def last_status(output_dir: Path) -> dict[str, dict[str, Any]]:
+    """Latest ``run_status.jsonl`` record of each session (empty if none)."""
+    path = Path(output_dir) / STATUS_FILE
+    if not path.exists():
+        return {}
+    latest: dict[str, dict[str, Any]] = {}
+    for line in path.read_text().splitlines():
+        if line.strip():
+            record = json.loads(line)
+            latest[record["session_id"]] = record
+    return latest
+
+
+def run_sessions(
+    commands: dict[str, Sequence[str]],
+    output_dir: Path,
+    *,
+    parallel: int = 1,
+    env: dict[str, str] | None = None,
+) -> list[dict[str, Any]]:
+    """Run one command per session, at most ``parallel`` at a time.
+
+    Each command's output goes to ``logs/<session>.log``. When a command ends,
+    a record is appended to ``run_status.jsonl``: ``status`` is ``fit`` if it
+    exited with 0 and ``<session>.json`` exists, else ``failed`` (with the
+    last line of the log as ``error``). Returns the records.
+    """
+    import os
+    import subprocess
+    import tempfile
+    import threading
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+
+    output_dir = Path(output_dir)
+    logs = output_dir / "logs"
+    logs.mkdir(parents=True, exist_ok=True)
+    lock = threading.Lock()
+    cache_dir = Path(tempfile.gettempdir()) / "gain_glm_lazynwb"
+
+    def run(session_id: str) -> dict[str, Any]:
+        log = logs / f"{session_id}.log"
+        session_env = dict(os.environ if env is None else env)
+        # one lazynwb catalog cache per session, as one per SLURM job
+        session_env.setdefault(
+            "LAZYNWB_CATALOG_CACHE_PATH",
+            str(cache_dir / f"catalog-{session_id}.sqlite"),
+        )
+        started = datetime.now(UTC)
+        clock = time.perf_counter()
+        with log.open("w") as stream:
+            returncode = subprocess.run(
+                list(commands[session_id]),
+                stdout=stream,
+                stderr=subprocess.STDOUT,
+                env=session_env,
+                check=False,
+            ).returncode
+        done = returncode == 0 and (output_dir / f"{session_id}.json").exists()
+        record = {
+            "session_id": session_id,
+            "status": "fit" if done else "failed",
+            "returncode": returncode,
+            "started_at_utc": started.isoformat(timespec="seconds"),
+            "runtime_seconds": round(time.perf_counter() - clock, 1),
+            "log": str(log.relative_to(output_dir)),
+        }
+        if not done:
+            lines = [
+                ln for ln in log.read_text(errors="replace").splitlines() if ln.strip()
+            ]
+            record["error"] = lines[-1][:500] if lines else f"exit code {returncode}"
+        with lock, (output_dir / STATUS_FILE).open("a") as stream:
+            stream.write(json.dumps(record) + "\n")
+        print(f"{record['status']:6s} {session_id} ({record['runtime_seconds']:.0f} s)")
+        return record
+
+    with ThreadPoolExecutor(max_workers=max(1, parallel)) as pool:
+        return list(pool.map(run, commands))

@@ -627,6 +627,21 @@ the jobs. The launcher then writes `run_params.json`, plus a timestamped copy,
 with the arguments, the selected sessions and their NWB paths, the model, the
 gate settings and the code and package versions.
 
+Without SLURM, `scripts/run_local.py` fits the same sessions with the same
+options on one machine, `--parallel-sessions` at a time with `--n-jobs`
+workers each:
+
+```bash
+python scripts/run_local.py --output-dir results/brainwide \
+  --null random-blocks --n-null 1000 --min-block-duration 300 \
+  --parallel-sessions 9 --n-jobs 8
+```
+
+Each session is logged to `logs/<session>.log`, and its outcome (`fit` or
+`failed`, with the last log line as the error) is appended to
+`run_status.jsonl`. Rerunning the command resumes: fitted sessions are
+skipped, and failed sessions are retried unless `--skip-failed` is given.
+
 ## Spike history
 
 History is an explicit predictor rather than a constructor option:
